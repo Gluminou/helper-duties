@@ -242,12 +242,14 @@ main{max-width:720px;margin:0 auto;padding:4px 16px 8px;display:flex;flex-direct
 /* ---------- config ---------- */
 // Versioning: tools/release.mjs writes these three lines, version.json and changelog.json together.
 // APP_VERSION is the build stamp the app compares with version.json to know an update is out.
-const APP_RELEASE="2.0.0";
+const APP_RELEASE="2.1.0";
 const APP_DATE="2026-11-26";
-const APP_VERSION="202611260255";
+const APP_VERSION="202611260452";
 // Ticks and messages: kept on the phone under hd-checks and hd-notes, carried between phones by
 // sync.js (shared by all Gluminou apps) through the private repo Gluminou/helper-duties-data.
-const APP_SYNC={app:"helper-duties",keys:["hd-checks","hd-notes"]};
+// The duty list itself is not in this public page: it lives in the private repo (content.json,
+// under hd-duties) and sync.js brings it to phones connected with a key. Without one, only the key screen shows.
+const APP_SYNC={app:"helper-duties",keys:["hd-checks","hd-notes"],content:"hd-duties"};
 const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const SHORT=["Mon","Tue","Wed","Thu","Fri","Sat"];
 const PIC={"alcohol-spray":"Alcohol spray","axion-dish-soap":"Axion dish soap","baby-hanger":"Baby hanger","baby-laundry-detergent":"Baby laundry detergent","clorox-bleach":"Clorox bleach","dettol-floor-cleaner":"Dettol floor cleaner","dettol-wipes":"Dettol wipes","drying-rack":"Drying rack","duck-toilet-cleaner":"Duck toilet cleaner","hand-wash-basin":"Hand wash in basin","hoover":"Hoover","hot-water":"Hot water","kq-laundry-detergent":"KQ laundry detergent","laundry-pods":"Laundry pods","leather-cleaner":"Leather cleaner","microfibre-cloth":"Cloth","mr-muscle-glass-cleaner":"Mr Muscle glass cleaner","mr-muscle-kitchen-spray":"Mr Muscle kitchen spray","pipe-cleaner":"Pipe cleaner","rubbish-bag":"Rubbish bag","spin-mop-and-bucket":"Mop and bucket","sponge":"Sponge","tissue-box":"Tissue box","toilet-brush":"Toilet brush","visual-check":"Check with your eyes","walch-bathroom-cleaner":"Walch bathroom cleaner","washing-machine":"Washing machine","wooden-hanger":"Wooden hanger"};
@@ -561,9 +563,9 @@ $("#sheet").addEventListener("click",e=>{if(e.target.id==="sheet")$("#sheet").da
 /* ---------- start ---------- */
 (async function start(){
   $("#aboutLine").textContent=`Version ${APP_RELEASE} (build ${APP_VERSION})`; loadData(); showSync();
-  try{
-    const r=await fetch("duties.json?v="+APP_VERSION); S.rooms=await r.json();
-  }catch(e){$("#view").innerHTML=`<p class="empty">Couldn't load the duty list. Check the internet connection and tap refresh.</p>`;return}
+  const duties=parse(store.get("hd-duties"),null);
+  if(!duties||!Array.isArray(duties.rooms)) return; // locked: sync.js shows the key screen
+  S.rooms=duties.rooms;
   S.rooms.forEach(r=>r.tasks.forEach(t=>t.room=r.room)); S.all=S.rooms.flatMap(r=>r.tasks); S.byId=Object.fromEntries(S.all.map(t=>[t.id,t]));
   route();
 })();

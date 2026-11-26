@@ -1,9 +1,8 @@
 {
-  "v": "202611260255",
-  "version": "2.0.0",
+  "v": "202611260452",
+  "version": "2.1.0",
   "date": "2026-11-26",
   "notes": [
-    "Ticks and messages now sync between phones through a private GitHub repo: each phone connects once in Settings with its own key, and a phone not yet connected keeps its ticks until it is.",
-    "Madam and sir's phones can open the app too, with their own key; the version and What's new section is now the same as in the other apps."
+    "The app now asks for a key before showing anything: the duty list is no longer public and arrives from the private repo once the phone is connected."
   ]
 }

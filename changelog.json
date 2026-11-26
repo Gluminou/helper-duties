@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.1.0",
+    "date": "2026-11-26",
+    "notes": [
+      "The app now asks for a key before showing anything: the duty list is no longer public and arrives from the private repo once the phone is connected."
+    ]
+  },
+  {
     "version": "2.0.0",
     "date": "2026-11-26",
     "notes": [
@@ -20,7 +27,7 @@
     "version": "1.4.0",
     "date": "2026-11-21",
     "notes": [
-      "New All rooms section for the duties every room shares: bins, hoovering, wiping and bleaching floors, balcony floors, door handles and windows. One tick covers every room.",
+      "New All rooms section for the duties every room shares.",
       "Each shared duty lists its rooms with the minutes for each.",
       "Rooms now show only their own duties."
     ]
@@ -45,7 +52,7 @@
     "version": "1.1.0",
     "date": "2026-11-16",
     "notes": [
-      "Six duties now follow the days in the duty list: hoovering in the living room and bathroom 1, the big toys, the guest room bin, and the door handles in the guest room and Bunbun's bedroom."
+      "Six duties now follow the days set in the duty list."
     ]
   },
   {
