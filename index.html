@@ -44,6 +44,9 @@ main{max-width:720px;margin:0 auto;padding:4px 16px 8px;display:flex;flex-direct
 .foot .vline{font-variant-numeric:tabular-nums}
 .foot .vline b{color:var(--ink)}
 .foot .updbtn{min-width:220px}
+#app-updates.foot{padding-bottom:calc(150px + var(--safe-b))}
+:root{--au-bar-bottom:74px}
+#app-sync{padding:4px 0 8px}
 .foot details{width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
 .foot summary{cursor:pointer;font-weight:700;color:var(--ink)}
 .rel{display:grid;gap:2px;padding:10px 0 4px;border-bottom:1px solid var(--line)}
@@ -216,8 +219,7 @@ main{max-width:720px;margin:0 auto;padding:4px 16px 8px;display:flex;flex-direct
 </header>
 
 <main id="view"></main>
-<footer class="foot" id="foot" aria-label="App version and updates"></footer>
-<div class="updbar" id="updbar" data-show="false" role="status"><span id="updbarText"></span><button class="btn" id="updbarBtn">Update now</button></div>
+<footer class="foot" id="app-updates" aria-label="App version and updates"></footer>
 
 <nav class="nav" aria-label="Sections">
   <button data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="m8 12 3 3 5-6"/></svg>Today</button>
@@ -229,15 +231,9 @@ main{max-width:720px;margin:0 auto;padding:4px 16px 8px;display:flex;flex-direct
 <div class="sheet" id="sheet" data-open="false" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="panel">
     <h2 id="sheetTitle">Settings</h2>
-    <p>The helper's phone needs a GitHub key so her ticks are saved. Madam and sir's phones don't need a key: they can see everything without one.</p>
-    <label for="tokenInput">GitHub key for this phone</label>
-    <input id="tokenInput" type="password" autocomplete="off" placeholder="github_pat_…">
-    <div class="rowr">
-      <button class="btn" id="saveToken">Save key</button>
-      <button class="btn ghost" id="removeToken">Remove key</button>
-      <button class="btn ghost" id="closeSheet">Close</button>
-    </div>
-    <p class="msg" id="tokenMsg"></p>
+    <p>Each phone connects once with its own GitHub key. The helper's key opens only this app. Until a phone is connected, its ticks and messages stay on it and go out once the key is added.</p>
+    <div id="app-sync"></div>
+    <div class="rowr"><button class="btn ghost" id="closeSheet">Close</button></div>
     <p id="aboutLine"></p>
   </div>
 </div>
@@ -246,10 +242,12 @@ main{max-width:720px;margin:0 auto;padding:4px 16px 8px;display:flex;flex-direct
 /* ---------- config ---------- */
 // Versioning: tools/release.mjs writes these three lines, version.json and changelog.json together.
 // APP_VERSION is the build stamp the app compares with version.json to know an update is out.
-const APP_RELEASE="1.5.0";
-const APP_DATE="2026-11-21";
-const APP_VERSION="202611210442";
-const REPO="Gluminou/helper-duties", BRANCH="log";
+const APP_RELEASE="2.0.0";
+const APP_DATE="2026-11-26";
+const APP_VERSION="202611260255";
+// Ticks and messages: kept on the phone under hd-checks and hd-notes, carried between phones by
+// sync.js (shared by all Gluminou apps) through the private repo Gluminou/helper-duties-data.
+const APP_SYNC={app:"helper-duties",keys:["hd-checks","hd-notes"]};
 const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const SHORT=["Mon","Tue","Wed","Thu","Fri","Sat"];
 const PIC={"alcohol-spray":"Alcohol spray","axion-dish-soap":"Axion dish soap","baby-hanger":"Baby hanger","baby-laundry-detergent":"Baby laundry detergent","clorox-bleach":"Clorox bleach","dettol-floor-cleaner":"Dettol floor cleaner","dettol-wipes":"Dettol wipes","drying-rack":"Drying rack","duck-toilet-cleaner":"Duck toilet cleaner","hand-wash-basin":"Hand wash in basin","hoover":"Hoover","hot-water":"Hot water","kq-laundry-detergent":"KQ laundry detergent","laundry-pods":"Laundry pods","leather-cleaner":"Leather cleaner","microfibre-cloth":"Cloth","mr-muscle-glass-cleaner":"Mr Muscle glass cleaner","mr-muscle-kitchen-spray":"Mr Muscle kitchen spray","pipe-cleaner":"Pipe cleaner","rubbish-bag":"Rubbish bag","spin-mop-and-bucket":"Mop and bucket","sponge":"Sponge","tissue-box":"Tissue box","toilet-brush":"Toilet brush","visual-check":"Check with your eyes","walch-bathroom-cleaner":"Walch bathroom cleaner","washing-machine":"Washing machine","wooden-hanger":"Wooden hanger"};
@@ -297,86 +295,33 @@ function slotText(t){
 }
 
 /* ---------- state ---------- */
-const S={tab:"today",rooms:[],all:[],checks:{},notes:[],remote:{},pending:[],token:store.get("hd-token"),
-  open:JSON.parse(store.get("hd-open")||"{}"),filter:"todo",week:0,dq:"",dview:"rooms",sync:"idle",syncMsg:"",loaded:false};
-try{S.pending=JSON.parse(store.get("hd-pending")||"[]")}catch(e){S.pending=[]}
+const S={tab:"today",rooms:[],all:[],checks:{},notes:[],
+  open:JSON.parse(store.get("hd-open")||"{}"),filter:"todo",week:0,dq:"",dview:"rooms",sync:{connected:false,state:"idle",pending:false}};
 
-function rebuild(){ // merge remote months + pending ops
-  const checks={},notes=[];
-  for(const m of Object.values(S.remote)){
-    for(const [id,arr] of Object.entries(m.checks||{})) (checks[id]=checks[id]||[]).push(...arr);
-    notes.push(...(m.notes||[]));
-  }
-  for(const op of S.pending){
-    if(op.op==="add"){(checks[op.id]=checks[op.id]||[]); if(!checks[op.id].includes(op.ts)) checks[op.id].push(op.ts)}
-    else if(op.op==="del"&&checks[op.id]) checks[op.id]=checks[op.id].filter(s=>s!==op.ts);
-    else if(op.op==="note") notes.push({at:op.ts,text:op.text});
-  }
-  S.checks=checks; S.notes=notes.sort((a,b)=>a.at<b.at?1:-1);
+/* ---------- data on this phone ---------- */
+// hd-checks: {dutyId: ["YYYY-MM-DDTHH:MM", ...]}  one time stamp per tick
+// hd-notes:  [{id, at, text}]                       messages to madam or sir
+// sync.js merges both between phones item by item, so ticks from two phones never overwrite each other.
+const parse=(s,d)=>{try{const v=JSON.parse(s);return v==null?d:v}catch(e){return d}};
+function loadData(){
+  const c=parse(store.get("hd-checks"),{}); S.checks=c&&typeof c==="object"&&!Array.isArray(c)?c:{};
+  const n=parse(store.get("hd-notes"),[]); S.notes=(Array.isArray(n)?n:[]).filter(x=>x&&x.at).sort((a,b)=>a.at<b.at?1:-1);
 }
-
-/* ---------- GitHub storage ---------- */
-// Ticks live in log/YYYY-MM.json on the "log" branch, so saving never rebuilds the app.
-function headers(){const h={"Accept":"application/vnd.github+json"};if(S.token)h.Authorization="Bearer "+S.token;return h}
-async function readMonth(mk){
-  const url=`https://api.github.com/repos/${REPO}/contents/log/${mk}.json?ref=${BRANCH}&t=${Date.now()}`;
-  let r=await fetch(url,{headers:headers(),cache:"no-store"});
-  if(r.status===404) return {data:{checks:{},notes:[]},sha:null};
-  if(r.status===403||r.status===429){ // rate limited without a key: fall back to the raw file
-    const raw=await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH}/log/${mk}.json?t=${Date.now()}`,{cache:"no-store"});
-    if(raw.status===404) return {data:{checks:{},notes:[]},sha:null};
-    if(!raw.ok) throw new Error("read "+raw.status);
-    return {data:await raw.json(),sha:undefined};
-  }
-  if(!r.ok) throw new Error("read "+r.status);
-  const j=await r.json(); return {data:JSON.parse(b64dec(j.content)),sha:j.sha};
+function saveChecks(){store.set("hd-checks",JSON.stringify(S.checks))}
+function addNote(text){
+  const all=parse(store.get("hd-notes"),[]); const list=Array.isArray(all)?all:[];
+  list.push({id:"n"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:stamp(new Date()),text});
+  store.set("hd-notes",JSON.stringify(list)); loadData(); render();
 }
-function monthsNeeded(){
-  const set=new Set();const now=new Date();
-  set.add(monthKey(ymd(now)));
-  const m=monday(addDays(now,S.week*7)); set.add(monthKey(ymd(m))); set.add(monthKey(ymd(addDays(m,5))));
-  return [...set];
+// Another phone sent ticks or messages: reload them and redraw.
+window.addEventListener("storage",e=>{if(e.key==="hd-checks"||e.key==="hd-notes"){loadData();render()}});
+// The header shows where this phone's ticks are.
+window.addEventListener("appsyncstatus",e=>{const was=S.sync.connected;S.sync=e.detail;showSync();if(was!==S.sync.connected&&S.rooms.length)render()});
+function showSync(){
+  const i=S.sync, st=!i.connected?"":i.state==="busy"?"busy":i.state==="err"?"err":i.pending?"busy":"ok";
+  const text=!i.connected?"This phone only":i.state==="busy"?"Saving":i.state==="err"?"Not saved, will retry":i.state==="view"?"View only":i.pending?"Saving":"Saved";
+  $("#syncDot").className="dot "+st; $("#syncText").textContent=text;
 }
-async function loadAll(){
-  setSync("busy","Loading");
-  try{
-    const ms=monthsNeeded();
-    const res=await Promise.all(ms.map(readMonth));
-    ms.forEach((mk,i)=>S.remote[mk]=res[i].data);
-    S.loaded=true; rebuild(); render();
-    if(S.pending.length&&S.token) flush(); else setSync("ok",S.token?"Saved":"View only");
-  }catch(e){setSync("err","Offline");rebuild();render()}
-}
-let flushing=false,flushTimer=null;
-function queue(op){S.pending.push(op);store.set("hd-pending",JSON.stringify(S.pending));rebuild();render();clearTimeout(flushTimer);flushTimer=setTimeout(flush,1200)}
-async function flush(){
-  if(flushing||!S.token||!S.pending.length) return;
-  flushing=true; setSync("busy","Saving");
-  try{
-    const byMonth={}; for(const op of S.pending)(byMonth[monthKey(op.ts)]=byMonth[monthKey(op.ts)]||[]).push(op);
-    for(const [mk,ops] of Object.entries(byMonth)){
-      for(let attempt=0;attempt<3;attempt++){
-        const {data,sha}=await readMonth(mk); data.checks=data.checks||{}; data.notes=data.notes||[];
-        for(const op of ops){
-          if(op.op==="add"){const a=data.checks[op.id]=data.checks[op.id]||[]; if(!a.includes(op.ts)) a.push(op.ts)}
-          else if(op.op==="del"&&data.checks[op.id]){data.checks[op.id]=data.checks[op.id].filter(s=>s!==op.ts); if(!data.checks[op.id].length) delete data.checks[op.id]}
-          else if(op.op==="note") data.notes.push({at:op.ts,text:op.text});
-        }
-        const body={message:`Ticks ${ymd(new Date())}`,content:b64enc(JSON.stringify(data)),branch:BRANCH};
-        if(sha) body.sha=sha;
-        const r=await fetch(`https://api.github.com/repos/${REPO}/contents/log/${mk}.json`,{method:"PUT",headers:{...headers(),"Content-Type":"application/json"},body:JSON.stringify(body)});
-        if(r.ok){S.remote[mk]=data; S.pending=S.pending.filter(o=>!ops.includes(o)); store.set("hd-pending",JSON.stringify(S.pending)); break}
-        if(r.status===401||r.status===403){throw new Error("key")}
-        if(r.status!==409&&r.status!==422) throw new Error("write "+r.status);
-      }
-    }
-    rebuild(); render(); setSync(S.pending.length?"err":"ok",S.pending.length?"Not saved":"Saved");
-  }catch(e){setSync("err",e.message==="key"?"Key problem":"Not saved, will retry")}
-  finally{flushing=false}
-}
-function setSync(state,text){S.sync=state;$("#syncDot").className="dot "+(state==="ok"?"ok":state==="busy"?"busy":state==="err"?"err":"");$("#syncText").textContent=text}
-setInterval(()=>{if(S.pending.length) flush()},30000);
-window.addEventListener("online",()=>flush());
 
 /* ---------- ticking ---------- */
 function toggle(id){
@@ -384,8 +329,9 @@ function toggle(id){
   const done=doneIn(id,sl.from,sl.to);
   const todays=done.filter(s=>s.slice(0,10)===ymd(now));
   if(done.length&&!todays.length) return; // done on an earlier day of this slot
-  if(todays.length) queue({op:"del",id,ts:todays[todays.length-1]});
-  else queue({op:"add",id,ts:stamp(now)});
+  if(todays.length){const last=todays[todays.length-1];S.checks[id]=(S.checks[id]||[]).filter(s=>s!==last);if(!S.checks[id].length)delete S.checks[id]}
+  else (S.checks[id]=S.checks[id]||[]).push(stamp(now));
+  saveChecks(); render();
 }
 
 /* ---------- rendering ---------- */
@@ -427,7 +373,7 @@ function taskRow(t,now,canTick){
 function renderToday(){
   const now=new Date(); const i=dayIdx(now);
   if(i>5) return `<div class="card dayoff"><h2>Sunday is your day off</h2><p>Enjoy your day. The checklist starts again on Monday.</p></div>`+notesBox(false);
-  const canTick=!!S.token;
+  const canTick=true, offline=!S.sync.connected;
   let total=0,done=0,minLeft=0,html="";
   for(const r of S.rooms){
     const ts=r.tasks.filter(t=>{const sl=slotFor(t,now);const d=doneIn(t.id,sl.from,sl.to).length>0;
@@ -449,7 +395,7 @@ function renderToday(){
     <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
     <div class="row"><span><b>${done} of ${total}</b> done today</span><span>About ${(minLeft/60).toFixed(1)} h of work left</span></div>
   </section>
-  ${canTick?"":`<div class="banner info"><span>View only on this phone. To tick duties, add the GitHub key in Settings.</span></div>`}
+  ${offline?`<div class="banner info"><span>This phone isn't connected yet. Ticks are kept here and go out once the GitHub key is added in Settings.</span></div>`:""}
   <div class="filters"><button class="pill" data-filter="todo" aria-pressed="${S.filter==="todo"}">To do today</button><button class="pill" data-filter="all" aria-pressed="${S.filter==="all"}">Show done earlier too</button></div>`;
   return head+(html||`<p class="empty">Everything is done for today. Thank you!</p>`)+notesBox(canTick);
 }
@@ -590,7 +536,7 @@ function render(){
 }
 
 /* ---------- events ---------- */
-function route(){const t=location.hash.slice(1);if(t==="week"&&S.week!==0){S.week=0;loadAll()}S.tab=["today","week","report","duties"].includes(t)?t:"today";render();window.scrollTo(0,0)}
+function route(){const t=location.hash.slice(1);if(t==="week"&&S.week!==0){S.week=0}S.tab=["today","week","report","duties"].includes(t)?t:"today";render();window.scrollTo(0,0)}
 window.addEventListener("hashchange",route);
 document.querySelector(".nav").addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(b){location.hash=b.dataset.tab}});
 $("#view").addEventListener("click",e=>{
@@ -601,87 +547,28 @@ $("#view").addEventListener("click",e=>{
   const f=e.target.closest("[data-filter]"); if(f){S.filter=f.dataset.filter;render();return}
   const dv=e.target.closest("[data-dview]"); if(dv){S.dview=dv.dataset.dview;render();return}
   const dd=e.target.closest("[data-day]"); if(dd){S.day=Number(dd.dataset.day);render();return}
-  const w=e.target.closest("[data-week]"); if(w){S.week=Math.min(0,S.week+Number(w.dataset.week));loadAll();return}
-  if(e.target.id==="sendNote"){const v=$("#noteInput").value.trim(); if(!v) return; $("#noteInput").value=""; queue({op:"note",ts:stamp(new Date()),text:v.slice(0,500)})}
+  const w=e.target.closest("[data-week]"); if(w){S.week=Math.min(0,S.week+Number(w.dataset.week));render();return}
+  if(e.target.id==="sendNote"){const v=$("#noteInput").value.trim(); if(!v) return; $("#noteInput").value=""; addNote(v.slice(0,500))}
 });
 $("#view").addEventListener("input",e=>{if(e.target.id==="dsearch"){S.dq=e.target.value;render()}});
-$("#refreshBtn").addEventListener("click",()=>{checkVersion("auto");loadAll()});
-$("#settingsBtn").addEventListener("click",()=>{$("#sheet").dataset.open="true";$("#tokenInput").value="";$("#tokenMsg").textContent=S.token?"A key is saved on this phone.":"No key on this phone: view only.";$("#tokenMsg").className="msg"});
+$("#refreshBtn").addEventListener("click",()=>{if(window.appSync)appSync.sync();if(window.appUpdates)appUpdates.check()});
+$("#settingsBtn").addEventListener("click",()=>{$("#sheet").dataset.open="true"});
 $("#closeSheet").addEventListener("click",()=>$("#sheet").dataset.open="false");
 $("#sheet").addEventListener("click",e=>{if(e.target.id==="sheet")$("#sheet").dataset.open="false"});
-$("#saveToken").addEventListener("click",async()=>{
-  const v=$("#tokenInput").value.trim(); const msg=$("#tokenMsg"); if(!v){msg.textContent="Paste the key first.";msg.className="msg err";return}
-  msg.textContent="Checking the key…";msg.className="msg";
-  try{const r=await fetch(`https://api.github.com/repos/${REPO}`,{headers:{"Accept":"application/vnd.github+json",Authorization:"Bearer "+v}});
-    const j=await r.json(); if(!r.ok||!j.permissions?.push){msg.textContent="This key can't save to the duties app. Check it was made for helper-duties with Contents: Read and write.";msg.className="msg err";return}
-    S.token=v; store.set("hd-token",v); msg.textContent="Key saved. Ticks from this phone are now saved.";msg.className="msg ok"; render(); flush();
-  }catch(e){msg.textContent="Couldn't reach GitHub. Check the internet connection and try again.";msg.className="msg err"}
-});
-$("#removeToken").addEventListener("click",()=>{S.token=null;store.del("hd-token");$("#tokenMsg").textContent="Key removed. This phone is view only.";$("#tokenMsg").className="msg";render();setSync("ok","View only")});
-
 /* ---------- updates and versions ---------- */
-const U={state:"idle",latest:null,log:null};
-const fmtDate=s=>{const d=new Date(s+"T00:00");return isNaN(d)?s:d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})};
-async function fetchVersion(){const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("version "+r.status);return r.json()}
-async function checkVersion(mode){ // mode: "start", "auto" or "manual"
-  if(mode==="manual"){U.state="checking";renderFoot()}
-  try{
-    const j=await fetchVersion();
-    if(j.v&&j.v!==APP_VERSION){
-      U.latest=j;U.state="available";
-      // On a fresh start, load the new version straight away, unless we already tried for this build.
-      if(mode==="start"&&new URLSearchParams(location.search).get("v")!==j.v&&!S.pending.length){applyUpdate();return}
-    }else if(mode==="manual") U.state="latest";
-  }catch(e){if(mode==="manual")U.state="error"}
-  renderFoot();
-}
-async function applyUpdate(){
-  U.state="updating";renderFoot();
-  if(S.pending.length&&S.token){try{await Promise.race([flush(),new Promise(r=>setTimeout(r,4000))])}catch(e){}}
-  const v=U.latest?.v||String(Date.now());
-  location.replace(location.pathname+"?v="+encodeURIComponent(v)+location.hash);
-}
-function renderFoot(){
-  if($("#whatsnew")?.open) U.logOpen=true;
-  const L=U.latest, avail=U.state==="available"||U.state==="updating";
-  const msg={checking:"Checking…",latest:"You have the latest version.",error:"Couldn't check. Try again when the phone is online.",updating:"Updating…"}[U.state]||"";
-  const notes=avail&&L?.notes?.length?`<ul style="margin:0;padding-left:18px;text-align:left">${L.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:"";
-  $("#foot").innerHTML=`
-    <div class="vline"><b>Helper Duties</b> version ${esc(APP_RELEASE)} · ${esc(fmtDate(APP_DATE))}</div>
-    ${avail?`<div><b style="color:var(--ink)">Version ${esc(L?.version||"")} is ready</b></div>${notes}`:""}
-    <button class="btn ${avail?"":"ghost"} updbtn" id="updBtn" ${U.state==="checking"||U.state==="updating"?"disabled":""}>${avail?"Update now":"Check for update"}</button>
-    <div class="msg" aria-live="polite">${msg}</div>
-    <details id="whatsnew" ${U.logOpen?"open":""}><summary>What's new</summary><div id="relList">${U.log?relHtml():"<p>Loading…</p>"}</div></details>`;
-  if(U.logOpen&&!U.log) loadLog();
-  $("#updbar").dataset.show=avail?"true":"false";
-  if(avail) $("#updbarText").textContent=`Version ${L?.version||""} is ready`;
-}
-function relHtml(){
-  if(U.log==="error") return "<p>Couldn't load the list. Check the internet connection.</p>";
-  return U.log.map(r=>`<div class="rel"><h4>${esc(r.version)} <span>· ${esc(fmtDate(r.date))}</span></h4><ul>${r.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul></div>`).join("");
-}
-async function loadLog(){
-  try{const r=await fetch("changelog.json?v="+APP_VERSION);if(!r.ok)throw 0;U.log=await r.json()}catch(e){U.log="error"}
-  if($("#relList")) $("#relList").innerHTML=relHtml();
-}
-$("#foot").addEventListener("click",e=>{
-  if(e.target.id==="updBtn"){U.state==="available"?applyUpdate():checkVersion("manual")}
-});
-$("#foot").addEventListener("toggle",e=>{if(e.target.id==="whatsnew"){U.logOpen=e.target.open;if(e.target.open&&!U.log)loadLog()}},true);
-$("#updbarBtn").addEventListener("click",applyUpdate);
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){checkVersion("auto");loadAll()}});
-setInterval(()=>{if(document.visibilityState==="visible")checkVersion("auto")},900000);
-setInterval(()=>{if(document.visibilityState==="visible"&&!S.pending.length)loadAll()},180000);
+// updates.js (shared by all Gluminou apps) draws the version, Check for update and What's new in #app-updates.
 
 /* ---------- start ---------- */
 (async function start(){
-  $("#aboutLine").textContent=`Version ${APP_RELEASE} (build ${APP_VERSION})`; renderFoot();
+  $("#aboutLine").textContent=`Version ${APP_RELEASE} (build ${APP_VERSION})`; loadData(); showSync();
   try{
     const r=await fetch("duties.json?v="+APP_VERSION); S.rooms=await r.json();
   }catch(e){$("#view").innerHTML=`<p class="empty">Couldn't load the duty list. Check the internet connection and tap refresh.</p>`;return}
   S.rooms.forEach(r=>r.tasks.forEach(t=>t.room=r.room)); S.all=S.rooms.flatMap(r=>r.tasks); S.byId=Object.fromEntries(S.all.map(t=>[t.id,t]));
-  rebuild(); route(); checkVersion("start"); loadAll();
+  route();
 })();
 </script>
+<script src="sync.js"></script>
+<script src="updates.js"></script>
 </body>
 </html>
