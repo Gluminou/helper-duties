@@ -1,8 +1,8 @@
 {
-  "v": "202611260452",
-  "version": "2.1.0",
-  "date": "2026-11-26",
+  "v": "202612190056",
+  "version": "2.1.1",
+  "date": "2026-12-19",
   "notes": [
-    "The app now asks for a key before showing anything: the duty list is no longer public and arrives from the private repo once the phone is connected."
+    "Smaller footer: one line with the sync state and the version. The gear shows the rest."
   ]
 }
