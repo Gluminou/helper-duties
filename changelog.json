@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.1.9",
+    "date": "2026-12-31",
+    "notes": [
+      "Sync: lighter and more reliable when the device's storage is almost full (the shared content is no longer kept twice)"
+    ]
+  },
+  {
     "version": "2.1.8",
     "date": "2026-12-26",
     "notes": [
